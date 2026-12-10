@@ -4,5 +4,6 @@
 //! MITRE ATT&CK stateful detection rules, and a from-scratch explainable
 //! Isolation Forest behavioral anomaly detector.
 
+pub mod drain;
 pub mod model;
 pub mod parser;
