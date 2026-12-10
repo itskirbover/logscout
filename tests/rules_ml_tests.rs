@@ -142,3 +142,16 @@ fn test_ml_entity_anomaly_pipeline_with_attributions() {
         .unwrap();
     assert!(!anom.attributions.is_empty());
 }
+
+#[test]
+fn test_double_encoded_traversal_and_sqli_detected() {
+    let log = r#"
+198.51.100.61 - - [10/Dec/2026:12:00:01 +0000] "GET /files/%252e%252e/%252e%252e/etc/passwd HTTP/1.1" 403 120 "-" "curl/8.0"
+198.51.100.62 - - [10/Dec/2026:12:00:02 +0000] "GET /items?id=1%2527%2520OR%25201%253D1-- HTTP/1.1" 500 120 "-" "curl/8.0"
+"#;
+    let events = parse_str(log, "access.log", LogFormat::HttpAccess);
+    let findings = evaluate_rules(&events, &RuleConfig::default());
+    let ids: Vec<&str> = findings.iter().map(|f| f.id.as_str()).collect();
+    assert!(ids.contains(&"LS-004"), "double-encoded traversal missed");
+    assert!(ids.contains(&"LS-005"), "double-encoded SQLi missed");
+}
