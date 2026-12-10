@@ -155,3 +155,22 @@ fn test_double_encoded_traversal_and_sqli_detected() {
     assert!(ids.contains(&"LS-004"), "double-encoded traversal missed");
     assert!(ids.contains(&"LS-005"), "double-encoded SQLi missed");
 }
+
+#[test]
+fn test_isolation_forest_handles_constant_and_non_finite_features() {
+    let constant = vec![vec![1.0, 2.0, 3.0]; 10];
+    let forest = IsolationForest::fit(&constant, 32, 10, 7);
+    let s = forest.score(&[1.0, 2.0, 3.0]);
+    assert!(s.is_finite() && (0.0..=1.0).contains(&s));
+
+    let dirty = vec![
+        vec![f64::NAN, 1.0, f64::INFINITY],
+        vec![0.0, 1.0, 2.0],
+        vec![0.1, 1.1, 2.1],
+        vec![0.2, 1.2, 2.2],
+        vec![0.3, 1.3, 2.3],
+    ];
+    let dirty_forest = IsolationForest::fit(&dirty, 32, 5, 9);
+    let dirty_score = dirty_forest.score(&[f64::NAN, f64::NEG_INFINITY, 0.0]);
+    assert!(dirty_score.is_finite() && (0.0..=1.0).contains(&dirty_score));
+}

@@ -164,7 +164,9 @@ impl IsolationNode {
                 left,
                 right,
             } => {
-                if point[*feature] < *split {
+                let raw = point.get(*feature).copied().unwrap_or(0.0);
+                let val = if raw.is_finite() { raw } else { 0.0 };
+                if val < *split {
                     left.path_length(point, depth + 1)
                 } else {
                     right.path_length(point, depth + 1)
@@ -192,6 +194,16 @@ impl IsolationForest {
             };
         }
 
+        // Sanitize non-finite entries so degenerate inputs never poison split bounds.
+        let clean: Vec<Vec<f64>> = data
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|&v| if v.is_finite() { v } else { 0.0 })
+                    .collect()
+            })
+            .collect();
+
         let sample_size = n.min(max_samples.max(2));
         let max_depth = ((sample_size as f64).log2().ceil() as usize).max(1);
         let mut rng = Rng::new(seed);
@@ -206,7 +218,7 @@ impl IsolationForest {
             }
             let sample: Vec<&[f64]> = indices[..sample_size]
                 .iter()
-                .map(|&idx| data[idx].as_slice())
+                .map(|&idx| clean[idx].as_slice())
                 .collect();
             trees.push(IsolationNode::build(&sample, 0, max_depth, &mut rng));
         }
@@ -229,7 +241,12 @@ impl IsolationForest {
             .map(|t| t.path_length(point, 0))
             .sum::<f64>()
             / (self.trees.len() as f64);
-        2.0_f64.powf(-avg_path / c_n)
+        let raw = 2.0_f64.powf(-avg_path / c_n);
+        if raw.is_finite() {
+            raw.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 }
 
