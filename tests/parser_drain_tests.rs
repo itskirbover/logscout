@@ -148,3 +148,17 @@ fn test_json_depth_limit_and_iso8601_timezone_offset() {
     );
     assert_eq!(utc.timestamp, plus4.timestamp);
 }
+
+#[test]
+fn test_drain_caps_tokens_and_handles_empty_messages() {
+    let mut miner = DrainMiner::new(DrainConfig::default());
+    let empty_id = miner.ingest("   \t  ");
+    assert_eq!(miner.templates()[0].pattern, "<EMPTY>");
+    assert_eq!(miner.ingest(""), empty_id);
+
+    let flooded = vec!["tok"; 500].join(" ");
+    let tokens = tokenize_and_mask(&flooded);
+    assert_eq!(tokens.len(), 128);
+    let _ = miner.ingest(&flooded);
+    assert_eq!(miner.cluster_count(), 2);
+}
