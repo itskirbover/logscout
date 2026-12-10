@@ -102,3 +102,30 @@ fn test_cli_subcommands_and_fail_on_gate() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_report_sanitizes_terminal_ansi_and_html_xss() {
+    use logscout::engine::analyze_events;
+    use logscout::model::LogFormat;
+    use logscout::parser::parse_str;
+
+    let hostile = "198.51.100.5 - - [10/Dec/2026:12:00:01 +0000] \"GET /../../etc/passwd?x=\x1b[31m<script>alert(1)</script> HTTP/1.1\" 200 100 \"-\" \"curl/8\"";
+    let events = parse_str(hostile, "hostile.log", LogFormat::HttpAccess);
+    let report = analyze_events(&events, 1, &AnalyzeOptions::default());
+
+    let text = render_report(&report, OutputFormat::Text, false);
+    assert!(
+        !text.contains('\x1b'),
+        "terminal output must strip raw ESC bytes from untrusted log evidence"
+    );
+
+    let html = render_report(&report, OutputFormat::Html, false);
+    assert!(
+        !html.contains("<script>alert(1)</script>"),
+        "HTML output must escape untrusted script tags"
+    );
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+
+    let json = render_report(&report, OutputFormat::Json, false);
+    assert!(parse_json_value(&json).is_ok());
+}

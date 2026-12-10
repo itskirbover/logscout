@@ -182,7 +182,7 @@ fn detect_web_injections_and_traversal(events: &[LogEvent], out: &mut Vec<Findin
         let Some(target) = &ev.target else {
             continue;
         };
-        let decoded = percent_decode_once(target).to_ascii_lowercase();
+        let decoded = percent_decode_iterative(target, 3).to_ascii_lowercase();
         let entity = ev
             .source_ip
             .clone()
@@ -517,6 +517,18 @@ fn detect_bulk_exfiltration(events: &[LogEvent], cfg: &RuleConfig, out: &mut Vec
             });
         }
     }
+}
+
+pub(crate) fn percent_decode_iterative(input: &str, max_passes: usize) -> String {
+    let mut current = input.to_string();
+    for _ in 0..max_passes {
+        let next = percent_decode_once(&current);
+        if next == current {
+            break;
+        }
+        current = next;
+    }
+    current
 }
 
 pub(crate) fn percent_decode_once(input: &str) -> String {

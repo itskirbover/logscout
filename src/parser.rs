@@ -635,7 +635,7 @@ fn parse_http_timestamp(s: &str) -> Option<(i64, u8)> {
 }
 
 pub(crate) fn parse_iso8601_timestamp(s: &str) -> Option<(i64, u8)> {
-    // "2026-12-10T14:22:01Z" or "2026-12-10T14:22:01.123Z" or "2026-12-10 14:22:01"
+    // "2026-12-10T14:22:01Z", "2026-12-10T14:22:01+04:00", or "2026-12-10 14:22:01"
     if s.len() < 19 {
         return None;
     }
@@ -649,9 +649,36 @@ pub(crate) fn parse_iso8601_timestamp(s: &str) -> Option<(i64, u8)> {
     let hour: u32 = s[11..13].parse().ok()?;
     let min: u32 = s[14..16].parse().ok()?;
     let sec: u32 = s[17..19].parse().ok()?;
-    let ts = civil_to_unix(year, month, day, hour, min, sec)?;
+    let mut ts = civil_to_unix(year, month, day, hour, min, sec)?;
+
+    // Parse optional trailing timezone offset (+HH:MM, -HH:MM, +HHMM, -HHMM)
+    let tail = &s[19..];
+    if let Some(tz_pos) = tail.find(['+', '-']) {
+        let tz = &tail[tz_pos..];
+        let sign = if tz.starts_with('+') { 1i64 } else { -1i64 };
+        let digits = &tz[1..];
+        let parsed_offset = if digits.len() >= 5 && digits.as_bytes()[2] == b':' {
+            digits[0..2]
+                .parse::<i64>()
+                .ok()
+                .zip(digits[3..5].parse::<i64>().ok())
+        } else if digits.len() >= 4 {
+            digits[0..2]
+                .parse::<i64>()
+                .ok()
+                .zip(digits[2..4].parse::<i64>().ok())
+        } else {
+            None
+        };
+        if let Some((tzh, tzm)) = parsed_offset {
+            ts -= sign * (tzh * 3600 + tzm * 60);
+        }
+    }
+
     Some((ts, hour as u8))
 }
+
+const MAX_JSON_DEPTH: usize = 64;
 
 /// Minimal zero-dependency RFC 8259 JSON AST for structured audit logs.
 #[derive(Debug, Clone, PartialEq)]
@@ -669,6 +696,7 @@ pub fn parse_json_value(input: &str) -> Result<JsonValue, String> {
     let mut parser = JsonParser {
         bytes: input.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     let val = parser.parse_value()?;
     parser.skip_ws();
@@ -681,6 +709,7 @@ pub fn parse_json_value(input: &str) -> Result<JsonValue, String> {
 struct JsonParser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> JsonParser<'a> {
@@ -721,11 +750,18 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_object(&mut self) -> Result<JsonValue, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!(
+                "JSON nesting depth exceeded limit ({MAX_JSON_DEPTH})"
+            ));
+        }
+        self.depth += 1;
         self.pos += 1; // '{'
         let mut map = BTreeMap::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonValue::Object(map));
         }
         loop {
@@ -746,6 +782,7 @@ impl<'a> JsonParser<'a> {
                 Some(b',') => self.pos += 1,
                 Some(b'}') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Object(map));
                 }
                 _ => return Err(format!("expected ',' or '}}' at {}", self.pos)),
@@ -754,11 +791,18 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_array(&mut self) -> Result<JsonValue, String> {
+        if self.depth >= MAX_JSON_DEPTH {
+            return Err(format!(
+                "JSON nesting depth exceeded limit ({MAX_JSON_DEPTH})"
+            ));
+        }
+        self.depth += 1;
         self.pos += 1; // '['
         let mut items = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonValue::Array(items));
         }
         loop {
@@ -768,6 +812,7 @@ impl<'a> JsonParser<'a> {
                 Some(b',') => self.pos += 1,
                 Some(b']') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Array(items));
                 }
                 _ => return Err(format!("expected ',' or ']' at {}", self.pos)),

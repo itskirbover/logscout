@@ -4,6 +4,7 @@ use crate::model::TemplateCluster;
 use crate::parser::is_ipv4;
 
 const WILDCARD: &str = "<*>";
+const MAX_TOKENS: usize = 128;
 
 /// Configuration for the Drain fixed-depth log template miner.
 #[derive(Debug, Clone)]
@@ -157,8 +158,17 @@ impl DrainMiner {
 }
 
 /// Mask variable parameters (IPs, UUIDs, hex tokens, numbers) while keeping semantic keywords.
+/// Caps token count at `MAX_TOKENS` to prevent memory/CPU blowup on flooded log lines.
 pub fn tokenize_and_mask(message: &str) -> Vec<String> {
-    message.split_whitespace().map(mask_token).collect()
+    let mut tokens: Vec<String> = message
+        .split_whitespace()
+        .take(MAX_TOKENS)
+        .map(mask_token)
+        .collect();
+    if tokens.is_empty() {
+        tokens.push("<EMPTY>".to_string());
+    }
+    tokens
 }
 
 fn mask_token(tok: &str) -> String {
