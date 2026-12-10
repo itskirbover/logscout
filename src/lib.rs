@@ -5,6 +5,7 @@
 //! Isolation Forest behavioral anomaly detector.
 
 pub mod drain;
+pub mod ml;
 pub mod model;
 pub mod parser;
 pub mod rules;
