@@ -76,11 +76,11 @@ fn render_text(report: &AnalysisReport, color: bool) -> String {
             let _ = writeln!(
                 out,
                 "  Entity: {}  |  File: {} (lines: {})",
-                f.entity,
-                f.source_file,
+                sanitize_terminal(&f.entity),
+                sanitize_terminal(&f.source_file),
                 format_line_list(&f.line_numbers)
             );
-            let _ = writeln!(out, "  {}", f.description);
+            let _ = writeln!(out, "  {}", sanitize_terminal(&f.description));
             if !f.attributions.is_empty() {
                 let parts: Vec<String> = f
                     .attributions
@@ -90,7 +90,8 @@ fn render_text(report: &AnalysisReport, color: bool) -> String {
                 let _ = writeln!(out, "  {dim}ML Drivers: {}{reset}", parts.join(", "));
             }
             for ev in f.evidence.iter().take(2) {
-                let _ = writeln!(out, "  {dim}> {}{reset}", truncate_str(ev, 120));
+                let clean_ev = sanitize_terminal(ev);
+                let _ = writeln!(out, "  {dim}> {}{reset}", truncate_str(&clean_ev, 120));
             }
             let _ = writeln!(out);
         }
@@ -99,13 +100,14 @@ fn render_text(report: &AnalysisReport, color: bool) -> String {
     if !report.templates.is_empty() {
         let _ = writeln!(out, "{bold}--- Top Drain Log Templates ---{reset}");
         for t in report.templates.iter().take(8) {
+            let clean_pat = sanitize_terminal(&t.pattern);
             let _ = writeln!(
                 out,
                 "  #{:<3} count={:<5} surprisal={:>4.2} bits  {}",
                 t.id,
                 t.count,
                 t.surprisal_bits,
-                truncate_str(&t.pattern, 90)
+                truncate_str(&clean_pat, 90)
             );
         }
     }
@@ -146,6 +148,14 @@ fn truncate_str(s: &str, max_chars: usize) -> String {
     } else {
         collected
     }
+}
+
+/// Strip ASCII control characters (including ANSI ESC `\x1b`) from untrusted log strings
+/// before printing to a terminal so attackers cannot spoof or hijack terminal output.
+fn sanitize_terminal(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 fn render_json(report: &AnalysisReport) -> String {
