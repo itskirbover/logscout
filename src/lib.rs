@@ -1,0 +1,7 @@
+//! `logscout` — Zero-dependency, offline security log analyzer.
+//!
+//! Combines multi-format log parsing, a Drain fixed-depth log template miner,
+//! MITRE ATT&CK stateful detection rules, and a from-scratch explainable
+//! Isolation Forest behavioral anomaly detector.
+
+pub mod model;

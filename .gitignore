@@ -1,0 +1,8 @@
+/target
+Cargo.lock
+demo-logs/
+*.html
+*.sarif
+*.log
+*.jsonl
+.DS_Store
