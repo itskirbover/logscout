@@ -127,3 +127,24 @@ fn test_drain_masks_and_clusters_templates() {
     assert!(templates[0].pattern.contains("<*>"));
     assert!(templates[0].pattern.contains("<IP>"));
 }
+
+#[test]
+fn test_json_depth_limit_and_iso8601_timezone_offset() {
+    let deep = format!("{}{}", "[".repeat(128), "]".repeat(128));
+    let err = parse_json_value(&deep).unwrap_err();
+    assert!(err.contains("depth"), "expected depth error, got: {err}");
+
+    let utc = parse_line(
+        r#"{"timestamp":"2026-12-10T10:00:00Z","user":"alice","action":"login","status":"ok"}"#,
+        "a.jsonl",
+        1,
+        LogFormat::JsonAudit,
+    );
+    let plus4 = parse_line(
+        r#"{"timestamp":"2026-12-10T14:00:00+04:00","user":"alice","action":"login","status":"ok"}"#,
+        "a.jsonl",
+        2,
+        LogFormat::JsonAudit,
+    );
+    assert_eq!(utc.timestamp, plus4.timestamp);
+}
