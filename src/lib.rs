@@ -5,3 +5,4 @@
 //! Isolation Forest behavioral anomaly detector.
 
 pub mod model;
+pub mod parser;
