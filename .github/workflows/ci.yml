@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run unit & integration tests
+        run: cargo test --verbose
+
+      - name: CLI smoke test (demo + SARIF + HTML)
+        run: |
+          cargo build --release
+          ./target/release/logscout version
+          ./target/release/logscout demo --dir /tmp/ci-demo-logs --output sarif --out-file /tmp/ci-report.sarif
+          ./target/release/logscout analyze /tmp/ci-demo-logs --output html --out-file /tmp/ci-report.html
+          ./target/release/logscout templates /tmp/ci-demo-logs --top 10
+          test -s /tmp/ci-report.sarif
+          test -s /tmp/ci-report.html
